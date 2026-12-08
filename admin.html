@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SehSathi Admin</title>
+<style>
+:root{--n:#13314C;--m:#1AC98E;--bg:#F4F7FA;--l:#D8E1EA}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--n)}
+header{background:var(--n);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px}
+nav{display:flex;gap:8px;padding:12px 16px 0}nav button{flex:1;padding:10px;border:1.5px solid var(--l);background:#fff;border-radius:10px;font:inherit;font-weight:700}
+nav button.on{background:var(--m);border-color:var(--m)}
+main,.box{max-width:640px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--l);border-radius:12px;padding:14px;margin-bottom:12px}
+input,select,textarea,button{font:inherit}input,select{width:100%;padding:10px;border:1.5px solid var(--l);border-radius:10px;margin:4px 0;background:#fff;color:var(--n)}
+button{padding:10px 14px;border:0;border-radius:10px;background:var(--m);color:var(--n);font-weight:700}
+button.g{background:#fff;border:1.5px solid var(--l)}button.r{background:#fde4e1;color:#8a1f11}
+.st{background:#e6f3ee;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700}
+.row{display:flex;gap:8px}.row>*{flex:1}.err{color:#a3281a}small{color:#566c80}a{color:#0a7d58;font-weight:700}
+</style></head><body>
+<div id="login" class="box" hidden><h2>SehSathi Admin</h2>
+<input id="em" type="email" placeholder="Email" autocomplete="username">
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+<button id="in" style="width:100%;margin-top:8px">Login</button><p id="le" class="err"></p></div>
+
+<div id="app" hidden>
+<header><b>SehSathi Admin</b><span><button class="g" id="rf">Refresh</button> <button class="g" id="out">Logout</button></span></header>
+<nav><button class="on" data-t="tB">Bookings</button><button data-t="tS">Staff</button></nav>
+<main>
+<section id="tB"><div id="bl"></div></section>
+<section id="tS" hidden>
+<div class="card"><b>Add staff</b>
+<input id="sn" placeholder="Name"><input id="sp" type="tel" placeholder="Phone (10 digit)">
+<select id="ss"></select><input id="sq" placeholder="Qualification"><input id="sz" placeholder="Area / zone">
+<label><input id="sv" type="checkbox" checked style="width:auto"> Show on website (verified)</label>
+<button id="sa" style="width:100%;margin-top:8px">Add staff</button><p id="sm" class="err"></p></div>
+<div id="sl"></div></section>
+</main></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+var SB_URL="https://jascahaosdibbyoxuuul.supabase.co",SB_KEY="sb_publishable_-AETB-PL6CWiP-VMSIiaNw_RKGaeAi8";
+var sb=supabase.createClient(SB_URL,SB_KEY),$=function(i){return document.getElementById(i)};
+var SV=[["any","Any service"],["aide","Home Health Aide"],["elder","Elderly Care"],["hosp","Hospital Assist"],["nurse","Nursing Care"],["physio","Physiotherapy"],["ot","Occupational Therapist"],["speech","Speech Therapist"],["msw","Medical Social Worker"],["meds","Medicine Delivery"],["equip","Medical Equipment Delivery"],["drive","Driver / Patient Transport"],["urgent","24x7 Urgent Assist"]];
+var STAT=["pending","confirmed","done","cancelled"],staff=[],books=[];
+function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML}
+function svl(id){var s=SV.filter(function(x){return x[0]===id})[0];return s?s[1]:(id||"")}
+$("ss").innerHTML=SV.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>'}).join("");
+
+document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll("nav button").forEach(function(x){x.className=x===b?"on":""});
+ ["tB","tS"].forEach(function(t){$(t).hidden=t!==b.dataset.t})}});
+
+async function start(){
+ var s=(await sb.auth.getSession()).data.session;
+ if(!s||s.user.is_anonymous){$("login").hidden=false;$("app").hidden=true;return}
+ var a=await sb.from("admins").select("user_id").eq("user_id",s.user.id);
+ if(!a.data||!a.data.length){await sb.auth.signOut();$("le").textContent="Ye account admin nahi hai.";$("login").hidden=false;$("app").hidden=true;return}
+ $("login").hidden=true;$("app").hidden=false;load()}
+$("in").onclick=async function(){$("le").textContent="";
+ var r=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+ if(r.error){$("le").textContent=r.error.message;return}start()};
+$("out").onclick=async function(){await sb.auth.signOut();start()};
+$("rf").onclick=function(){load()};
+
+async function load(){
+ var s=await sb.from("staff").select("*").order("name");staff=s.data||[];
+ var b=await sb.from("bookings").select("*").order("created_at",{ascending:false}).limit(100);
+ if(b.error){$("bl").innerHTML='<p class="err">'+esc(b.error.message)+'</p>';return}
+ books=b.data||[];renderB();renderS()}
+
+function renderB(){
+ $("bl").innerHTML=books.length?books.map(function(b){
+  var ph=String(b.phone||"").replace(/\D/g,"");
+  var so='<option value="">— assign staff —</option>'+staff.map(function(x){return '<option value="'+x.id+'"'+(x.name===b.staff_name?" selected":"")+'>'+esc(x.name)+' ('+esc(svl(x.service))+')</option>'}).join("");
+  return '<div class="card"><b>'+esc(b.service_name)+'</b> <span class="st">'+esc(b.status||"pending")+'</span><br>'
+  +esc(b.name)+' · <a href="tel:'+ph+'">Call</a> · <a href="https://wa.me/91'+ph+'" target="_blank" rel="noopener">WhatsApp</a><br>'
+  +esc(b.address)+(b.lat?' · <a href="https://maps.google.com/?q='+b.lat+','+b.lng+'" target="_blank" rel="noopener">Map</a>':'')
+  +'<br><small>'+esc(b.when_text||"")+(b.notes?' · '+esc(b.notes):'')+(b.created_at?' · '+new Date(b.created_at).toLocaleString():'')+'</small>'
+  +'<div class="row"><select id="st_'+b.id+'">'+STAT.map(function(x){return '<option'+(x===(b.status||"pending")?" selected":"")+'>'+x+'</option>'}).join("")+'</select>'
+  +'<select id="sf_'+b.id+'">'+so+'</select></div>'
+  +'<button data-save="'+b.id+'" style="width:100%;margin-top:6px">Save</button></div>'}).join(""):'<p class="card">No bookings yet.</p>';
+ document.querySelectorAll("[data-save]").forEach(function(btn){btn.onclick=function(){saveB(btn.dataset.save,btn)}})}
+
+async function saveB(id,btn){
+ var st=$("st_"+id).value,sid=$("sf_"+id).value,u={status:st};
+ if(sid){var x=staff.filter(function(y){return y.id===sid})[0];u.staff_name=x.name;u.staff_phone=x.phone||null}
+ btn.disabled=true;var r=await sb.from("bookings").update(u).eq("id",id);btn.disabled=false;
+ if(r.error){alert("Save nahi hua: "+r.error.message);return}
+ btn.textContent="Saved ✓";setTimeout(load,600)}
+
+function renderS(){
+ $("sl").innerHTML=staff.length?staff.map(function(x){
+  return '<div class="card"><b>'+esc(x.name)+'</b> <span class="st">'+(x.verified?"on website":"hidden")+'</span><br><small>'+esc(svl(x.service))+' · '+esc(x.zone||"")+' · '+esc(x.phone||"no phone")+'</small>'
+  +'<div class="row" style="margin-top:8px"><button class="g" data-tg="'+x.id+'">'+(x.verified?"Hide":"Show")+'</button><button class="r" data-del="'+x.id+'">Delete</button></div></div>'}).join(""):'<p class="card">No staff yet.</p>';
+ document.querySelectorAll("[data-tg]").forEach(function(b){b.onclick=async function(){
+  var x=staff.filter(function(y){return y.id===b.dataset.tg})[0];
+  var r=await sb.from("staff").update({verified:!x.verified}).eq("id",x.id);if(r.error)alert(r.error.message);load()}});
+ document.querySelectorAll("[data-del]").forEach(function(b){b.onclick=async function(){
+  if(!confirm("Is staff ko delete karein?"))return;
+  var r=await sb.from("staff").delete().eq("id",b.dataset.del);if(r.error)alert(r.error.message);load()}})}
+
+$("sa").onclick=async function(){var m=$("sm");m.textContent="";
+ var n=$("sn").value.trim(),p=$("sp").value.replace(/\D/g,"");
+ if(!n){m.textContent="Naam likhein.";return}
+ if(p&&!/^[6-9]\d{9}$/.test(p)){m.textContent="Sahi 10 digit number likhein.";return}
+ var r=await sb.from("staff").insert({name:n,phone:p||null,service:$("ss").value,qual:$("sq").value.trim()||null,zone:$("sz").value.trim()||null,verified:$("sv").checked});
+ if(r.error){m.textContent=r.error.message;return}
+ ["sn","sp","sq","sz"].forEach(function(i){$(i).value=""});load()};
+start();
+</script></body></html>
